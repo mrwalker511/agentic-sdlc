@@ -1,0 +1,27 @@
+# LiteLLM proxy: one OpenAI-compatible endpoint in front of llama-server and Vertex AI.
+# Start it with:  litellm --config config/litellm.yaml --port 4000
+model_list:
+  # Small, fast local model for triage, summaries and commit text.
+  - model_name: local-fast
+    litellm_params:
+      model: openai/local-fast
+      api_base: http://localhost:8081/v1
+      api_key: none
+
+  # Local workhorse for small code edits, tests and first-pass review.
+  - model_name: local-code
+    litellm_params:
+      model: openai/local-code
+      api_base: http://localhost:8082/v1
+      api_key: none
+
+  # Frontier model on Vertex AI. Replace the model ID with one from Vertex Model Garden
+  # that your Google Cloud credits cover (a Gemini model is the safe choice).
+  - model_name: frontier
+    litellm_params:
+      model: vertex_ai/REPLACE_WITH_GEMINI_MODEL_ID
+      vertex_project: os.environ/VERTEX_PROJECT
+      vertex_location: os.environ/VERTEX_LOCATION
+
+litellm_settings:
+  drop_params: true
