@@ -1,0 +1,26 @@
+# Orchestrator settings. Paths are relative to the repo the task runs against.
+gateway:
+  base_url: http://localhost:4000/v1
+  api_key_env: LITELLM_API_KEY   # optional; leave unset if the proxy has no key
+
+models:
+  plan: frontier
+  local_code: local-code
+  frontier_code: frontier
+  review: frontier
+
+attempts:
+  local: 2      # local tries before escalating
+  frontier: 1   # frontier tries after escalation
+
+executor:
+  # Command that runs one coding task headless inside the worktree.
+  # {model} and {prompt} are filled in by the orchestrator.
+  command: ["pi", "-p", "--no-session", "--model", "litellm/{model}", "{prompt}"]
+  timeout_s: 1200
+
+verify:
+  timeout_s: 600
+
+log_db: .sdlc/calls.db
+worktree_dir: .sdlc/worktrees
