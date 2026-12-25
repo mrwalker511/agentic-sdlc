@@ -47,6 +47,24 @@ sdlc run path/to/task.md --repo ~/code/some-repo --config config/sdlc.yaml --ope
 sdlc report --repo ~/code/some-repo
 ```
 
+## First real run
+
+1. Check the setup. `--ping` sends a one-word request to each model, which proves llama-server and Vertex both answer.
+   ```bash
+   sdlc doctor --ping
+   ```
+2. Make a practice repo. It is a tiny package whose acceptance tests fail until each task is done.
+   ```bash
+   scripts/make-practice-repo.sh ~/code/textkit-practice
+   ```
+3. Run the five practice tasks, then check how many passed on the local lane and what the frontier calls cost.
+   ```bash
+   for t in practice/tasks/*.md; do sdlc run "$t" --repo ~/code/textkit-practice --config config/sdlc.yaml; done
+   sdlc report --repo ~/code/textkit-practice
+   ```
+
+Milestone 1 is done when five tasks pass and the report shows the local share and cost.
+
 ## Task file format
 
 ```markdown

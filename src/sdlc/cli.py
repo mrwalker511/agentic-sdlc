@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+import httpx
+
 from .calllog import CallLog
 from .config import load_settings
+from .doctor import check_gateway, check_litellm_config, check_tools, format_checks, ping_models
 from .executor import AgentExecutor
 from .gateway import Gateway
 from .orchestrator import Orchestrator, RunResult
@@ -69,6 +73,25 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve()
+    config_path = Path(args.config) if args.config else repo / "config" / "sdlc.yaml"
+    settings = load_settings(config_path)
+    api_key_env = settings.gateway.api_key_env
+    api_key = os.environ.get(api_key_env) if api_key_env else None
+    checks = check_tools(settings, need_gh=args.pr)
+    litellm_path = Path(args.litellm_config) if args.litellm_config else repo / "config" / "litellm.yaml"
+    checks.append(check_litellm_config(litellm_path))
+    with httpx.Client() as client:
+        checks += check_gateway(settings, client, api_key)
+        if args.ping and all(c.ok for c in checks if c.name.startswith("gateway")):
+            checks += ping_models(settings, client, api_key)
+    print(format_checks(checks))
+    failed = [c for c in checks if not c.ok]
+    print(f"\n{len(checks) - len(failed)} of {len(checks)} checks passed.")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sdlc")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -83,6 +106,14 @@ def main(argv: list[str] | None = None) -> int:
     report = sub.add_parser("report", help="summarize logged runs and cost")
     report.add_argument("--repo", default=".")
     report.set_defaults(func=cmd_report)
+
+    doctor = sub.add_parser("doctor", help="check tools, gateway and models before a real run")
+    doctor.add_argument("--repo", default=".", help="folder holding config/ (default: current folder)")
+    doctor.add_argument("--config", help="settings file (default: REPO/config/sdlc.yaml)")
+    doctor.add_argument("--litellm-config", help="LiteLLM config (default: REPO/config/litellm.yaml)")
+    doctor.add_argument("--ping", action="store_true", help="also send a tiny request to each model")
+    doctor.add_argument("--pr", action="store_true", help="also check for the GitHub CLI")
+    doctor.set_defaults(func=cmd_doctor)
 
     args = parser.parse_args(argv)
     return args.func(args)
