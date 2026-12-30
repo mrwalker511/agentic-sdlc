@@ -34,12 +34,20 @@ class VerifyConfig(BaseModel):
     timeout_s: int = 600
 
 
+class PrivacyConfig(BaseModel):
+    local_models: list[str] = ["local-fast", "local-code"]
+    redact_secrets: bool = True
+    private_paths: list[str] = []
+    keep_local_on_secret: bool = True
+
+
 class Settings(BaseModel):
     gateway: GatewayConfig = GatewayConfig()
     models: ModelRoles = ModelRoles()
     attempts: Attempts = Attempts()
     executor: ExecutorConfig = ExecutorConfig()
     verify: VerifyConfig = VerifyConfig()
+    privacy: PrivacyConfig = PrivacyConfig()
     log_db: str = ".sdlc/calls.db"
     worktree_dir: str = ".sdlc/worktrees"
 

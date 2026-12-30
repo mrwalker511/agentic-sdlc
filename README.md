@@ -13,7 +13,15 @@ Local models read, draft and run checks. Frontier models plan, take the hard cod
 5. **Review:** the frontier model reviews the diff and returns a verdict.
 6. **Report:** a Markdown report is written to `.sdlc/runs/`, and every call is logged to `.sdlc/calls.db`. With `--open-pr`, the branch is pushed and a draft pull request opened.
 
-A task marked `private: true` never leaves the local lane: planning, coding and review all use `local-code`, and there is no escalation.
+## Privacy gate
+
+The gate is on by default and is set in the `privacy` section of `config/sdlc.yaml`.
+
+- **Secret redaction:** anything sent to a frontier model (plan, agent prompt with test output, review diff) has secrets replaced with `[REDACTED:kind]`: private keys, AWS, GitHub, Google, Anthropic, OpenAI and Slack tokens, and `password = ...` style assignments. Local models see the original text.
+- **Keep local:** a task stays on the local lane for every step when it is marked `private: true`, when one of its files matches a `private_paths` glob, or when a file in scope already contains a secret.
+- **Report:** each run report says why a task was kept local and how many secrets were redacted.
+
+The frontier coding agent reads the worktree itself, so redaction cannot reach files it opens. Private paths and the secret scan of files in scope are what keep those files off the frontier lane.
 
 ## Setup
 
@@ -57,10 +65,9 @@ sdlc report --repo ~/code/some-repo
    ```bash
    scripts/make-practice-repo.sh ~/code/textkit-practice
    ```
-3. Run the five practice tasks, then check how many passed on the local lane and what the frontier calls cost.
+3. Run the five practice tasks and get a scorecard: pass or fail, lane, attempts, time and frontier cost per task. It is saved under `.sdlc/evals/` in the practice repo, so you can compare runs after changing a model or a route.
    ```bash
-   for t in practice/tasks/*.md; do sdlc run "$t" --repo ~/code/textkit-practice --config config/sdlc.yaml; done
-   sdlc report --repo ~/code/textkit-practice
+   sdlc eval practice/tasks --repo ~/code/textkit-practice --config config/sdlc.yaml
    ```
 
 Milestone 1 is done when five tasks pass and the report shows the local share and cost.
@@ -86,3 +93,5 @@ What to build, in plain words. The test command must pass only when the work is 
 ```bash
 pytest
 ```
+
+GitHub Actions runs the tests on Python 3.11 and 3.13 for every pull request and every push to main.
