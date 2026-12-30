@@ -126,3 +126,64 @@ def test_end_to_end_with_real_git_worktree(tmp_path):
     assert wt.has_changes()
     assert "done.txt" in wt.diff()
     wt.remove()
+
+
+class RecordingGateway(FakeGateway):
+    def __init__(self):
+        super().__init__()
+        self.prompts = []
+
+    def chat(self, model, system, user):
+        self.prompts.append((model, user))
+        return super().chat(model, system, user)
+
+
+class RecordingAgent(FakeAgent):
+    def __init__(self):
+        super().__init__()
+        self.prompts = []
+
+    def run(self, workdir, model, prompt):
+        self.prompts.append((model, prompt))
+        return super().run(workdir, model, prompt)
+
+
+SECRET = "ghp_" + "Zz09" * 9
+
+
+def test_secrets_are_redacted_only_for_frontier_models():
+    gw, agent = RecordingGateway(), RecordingAgent()
+    orch = Orchestrator(Settings(), gw, agent, ScriptedChecker(fails=2), CallLog(":memory:"))
+    task = Task(title="T", goal=f"Rotate the token {SECRET} in the config", test="true")
+    result = orch.run(task, FakeWorkspace())
+
+    frontier_text = [u for m, u in gw.prompts if m == "frontier"] + [p for m, p in agent.prompts if m == "frontier"]
+    local_text = [p for m, p in agent.prompts if m == "local-code"]
+    assert frontier_text and all(SECRET not in t for t in frontier_text)
+    assert all(SECRET in t for t in local_text)
+    assert result.redactions >= 2
+    assert "Secrets redacted" in result.report_markdown()
+
+
+def test_private_path_keeps_task_local():
+    settings = Settings()
+    settings.privacy.private_paths = ["clients/**"]
+    gw, agent = FakeGateway(), FakeAgent()
+    orch = Orchestrator(settings, gw, agent, ScriptedChecker(fails=10), CallLog(":memory:"))
+    task = Task(title="T", goal="Fix it", test="true", files=["clients/acme/report.py"])
+    result = orch.run(task, FakeWorkspace())
+    assert "frontier" not in gw.models + agent.models
+    assert "matches a private path" in result.kept_local_reason
+
+
+def test_secret_in_scoped_file_keeps_task_local(tmp_path):
+    (tmp_path / "settings.py").write_text(f"TOKEN = '{SECRET}'\n")
+
+    class Workspace(FakeWorkspace):
+        path = tmp_path
+
+    gw, agent = FakeGateway(), FakeAgent()
+    orch = Orchestrator(Settings(), gw, agent, ScriptedChecker(fails=0), CallLog(":memory:"))
+    result = orch.run(Task(title="T", goal="Fix it", test="true", files=["settings.py"]), Workspace())
+    assert gw.models == ["local-code", "local-code"]
+    assert "settings.py contains a secret (github-token, line 1)" == result.kept_local_reason

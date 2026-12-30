@@ -80,6 +80,12 @@ class CallLog:
         )
         self.db.commit()
 
+    def run_cost(self, run_id: int) -> float:
+        (cost,) = self.db.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM calls WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        return float(cost)
+
     def summary(self) -> Summary:
         runs, passed, local = self.db.execute(
             "SELECT COUNT(*), SUM(outcome = 'passed'), SUM(handled_by = 'local') FROM runs"

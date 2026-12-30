@@ -22,5 +22,18 @@ executor:
 verify:
   timeout_s: 600
 
+privacy:
+  # Models that run on this machine. Everything else counts as frontier and gets the gate.
+  local_models: [local-fast, local-code]
+  # Replace secrets with [REDACTED:kind] in anything sent to a frontier model.
+  redact_secrets: true
+  # Globs for files that must never reach a frontier model. A task touching one stays local.
+  private_paths:
+    - "**/.env*"
+    - "secrets/**"
+    - "clients/**"
+  # If a file in scope contains a secret, keep the whole task on the local lane.
+  keep_local_on_secret: true
+
 log_db: .sdlc/calls.db
 worktree_dir: .sdlc/worktrees
