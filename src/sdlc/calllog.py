@@ -89,6 +89,7 @@ class CallLog:
     def summary(self) -> Summary:
         runs, passed, local = self.db.execute(
             "SELECT COUNT(*), SUM(outcome = 'passed'), SUM(handled_by = 'local') FROM runs"
+            " WHERE outcome IS NULL OR outcome != 'spec'"
         ).fetchone()
         (cost,) = self.db.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM calls").fetchone()
         return Summary(runs or 0, passed or 0, local or 0, float(cost))
