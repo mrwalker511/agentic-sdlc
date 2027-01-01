@@ -18,6 +18,7 @@ from .doctor import check_gateway, check_litellm_config, check_tools, format_che
 from .executor import AgentExecutor
 from .gateway import Gateway
 from .orchestrator import Orchestrator, RunResult
+from .spec import SpecError, draft_spec, parse_idea, repo_context, write_spec
 from .task import Task, TaskFormatError, load_task
 from .verify import Verifier
 from .worktree import Worktree
@@ -109,6 +110,49 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0 if all(r.passed for r in rows) else 1
 
 
+def cmd_spec(args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve()
+    settings = _settings_for(args, repo)
+    try:
+        idea = parse_idea(Path(args.idea).read_text())
+    except (OSError, SpecError) as exc:
+        print(f"Could not read the idea file: {exc}", file=sys.stderr)
+        return 2
+    if args.local:
+        idea.private = True
+
+    log = CallLog(repo / settings.log_db)
+    gateway = Gateway.from_env(settings.gateway.base_url, settings.gateway.api_key_env)
+    try:
+        draft, model, redactions = draft_spec(gateway, log, settings, idea, repo_context(repo))
+        result = write_spec(draft, Path(args.out).resolve(), repo, private=idea.private,
+                            write_tests=not args.no_tests)
+    except SpecError as exc:
+        print(f"The spec could not be written: {exc}", file=sys.stderr)
+        return 1
+    except httpx.HTTPError as exc:
+        print(f"The spec model could not be reached: {exc}. Is LiteLLM running? Try sdlc doctor.",
+              file=sys.stderr)
+        return 1
+
+    print(f"Spec: {result.spec_dir / 'spec.md'} (written by {model})")
+    if redactions:
+        print(f"Secrets redacted before the model saw the idea: {redactions}")
+    print(f"Tasks ({len(result.task_files)}):")
+    for path in result.task_files:
+        print(f"  {path}")
+    for path in result.tests_written:
+        print(f"  wrote test {path}")
+    for path in result.tests_skipped:
+        print(f"  kept existing {path}; read it to check it still fits the task")
+    if result.tests_written:
+        print("Read the new tests, commit them, then run:")
+    else:
+        print("Next:")
+    print(f"  sdlc eval {result.spec_dir / 'tasks'} --repo {repo}")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     repo = Path(args.repo).resolve()
     settings = load_settings(repo / "config" / "sdlc.yaml")
@@ -148,6 +192,15 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--config", help="settings file (default: REPO/config/sdlc.yaml)")
     run.add_argument("--open-pr", action="store_true", help="push and open a draft pull request")
     run.set_defaults(func=cmd_run)
+
+    spec = sub.add_parser("spec", help="turn an idea into a spec, task files and acceptance tests")
+    spec.add_argument("idea", help="path to an idea .md file")
+    spec.add_argument("--repo", default=".", help="repository the tasks are for (default: current folder)")
+    spec.add_argument("--out", default="specs", help="folder for the spec (default: specs)")
+    spec.add_argument("--config", help="settings file (default: REPO/config/sdlc.yaml)")
+    spec.add_argument("--no-tests", action="store_true", help="write task files only, no test files")
+    spec.add_argument("--local", action="store_true", help="keep the idea on the local model")
+    spec.set_defaults(func=cmd_spec)
 
     evaluate = sub.add_parser("eval", help="run every task in a folder and print a scorecard")
     evaluate.add_argument("tasks", help="folder of task .md files")

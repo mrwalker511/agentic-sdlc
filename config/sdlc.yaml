@@ -35,5 +35,12 @@ privacy:
   # If a file in scope contains a secret, keep the whole task on the local lane.
   keep_local_on_secret: true
 
+spec:
+  # Model that turns an idea into a spec and task files. Private ideas use local_code instead.
+  model: frontier
+  max_tasks: 8
+  # Generated test commands must start with one of these.
+  allowed_test_prefixes: ["python -m pytest", "pytest", "npm test", "npx vitest", "go test", "cargo test"]
+
 log_db: .sdlc/calls.db
 worktree_dir: .sdlc/worktrees

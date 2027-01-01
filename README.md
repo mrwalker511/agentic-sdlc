@@ -72,6 +72,20 @@ sdlc report --repo ~/code/some-repo
 
 Milestone 1 is done when five tasks pass and the report shows the local share and cost.
 
+## Spec stage
+
+`sdlc spec` turns a rough idea into a spec, small task files and acceptance tests, so a feature can go straight into `sdlc eval`.
+
+```bash
+sdlc spec examples/ideas/textkit-csv.md --repo ~/code/textkit-practice --config config/sdlc.yaml
+```
+
+- **Idea file:** plain Markdown, with optional front matter for `title` and `private: true`.
+- **Output:** `specs/<slug>/spec.md` with the summary, acceptance criteria and task list, plus `specs/<slug>/tasks/NN-*.md`, one task file per task.
+- **Acceptance tests:** each task gets a test file, written into the repo at the path the task names. Existing files are never overwritten. Read the new tests and commit them before running the tasks, because every run starts from the last commit.
+- **Safety checks:** a test command must start with an allowed prefix from `spec.allowed_test_prefixes`, can't chain or redirect commands, and must run its own test file. Paths must stay inside the repo. A bad reply gets one repair attempt, then the command stops.
+- **Privacy:** a private idea, or `--local`, uses `local-code` and its task files are marked private. Otherwise secrets are redacted before the idea reaches the frontier model.
+
 ## Task file format
 
 ```markdown

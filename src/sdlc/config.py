@@ -41,6 +41,15 @@ class PrivacyConfig(BaseModel):
     keep_local_on_secret: bool = True
 
 
+class SpecConfig(BaseModel):
+    model: str = "frontier"
+    max_tasks: int = Field(default=8, ge=1, le=30)
+    # A generated task's test command must start with one of these, so a model can't make
+    # the runner execute an arbitrary shell command.
+    allowed_test_prefixes: list[str] = ["python -m pytest", "pytest", "npm test", "npx vitest",
+                                        "go test", "cargo test"]
+
+
 class Settings(BaseModel):
     gateway: GatewayConfig = GatewayConfig()
     models: ModelRoles = ModelRoles()
@@ -48,6 +57,7 @@ class Settings(BaseModel):
     executor: ExecutorConfig = ExecutorConfig()
     verify: VerifyConfig = VerifyConfig()
     privacy: PrivacyConfig = PrivacyConfig()
+    spec: SpecConfig = SpecConfig()
     log_db: str = ".sdlc/calls.db"
     worktree_dir: str = ".sdlc/worktrees"
 
